@@ -19,6 +19,10 @@ const String kChatHistoryPreMigrationFilename =
 /// 'conversations.quarantine', so the file is `<name>.hive`).
 const String kQuarantineFilename = 'conversations.quarantine.hive';
 
+/// Linux key file (Layer 3) in the application support directory. Holds the
+/// conversation key, so it must never be copied into backups or exports.
+const String kLinuxKeyFilename = 'conversation_key.bin';
+
 const MethodChannel _storageChannel = MethodChannel('com.ventai.app/storage');
 
 /// iOS only: marks [filenames] in the Documents directory as excluded from

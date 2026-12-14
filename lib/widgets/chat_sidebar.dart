@@ -6,6 +6,7 @@ import '../providers/conversation_provider.dart';
 import '../models/conversation_model.dart';
 import 'private_message.dart';
 import '../utils/platform_utils.dart';
+import '../services/linux_key_layer.dart';
 
 class ChatSidebar extends StatefulWidget {
   final VoidCallback onNewChat;
@@ -243,10 +244,10 @@ class _ChatSidebarState extends State<ChatSidebar> {
                 ),
               ),
             ),
-            child: const Column(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                const Text(
                   'Vent AI • Privacy Protected',
                   style: TextStyle(
                     fontSize: 10,
@@ -255,8 +256,8 @@ class _ChatSidebarState extends State<ChatSidebar> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   '100% on-device. Encrypted at rest with AES-256.',
                   style: TextStyle(
                     fontSize: 10,
@@ -264,6 +265,17 @@ class _ChatSidebarState extends State<ChatSidebar> {
                   ),
                   textAlign: TextAlign.center,
                 ),
+                if (activeLinuxKeyLayer == LinuxKeyLayer.keyFile) ...[
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Key stored in a file (keyring not available)',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textTertiary,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ],
             ),
           ),

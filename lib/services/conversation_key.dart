@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'hive_database.dart';
+import 'linux_key_layer.dart';
 
 /// Secure-storage entry holding this install's base64 conversation key.
 const kKeyStorageName = 'ventai_conversation_key_v2';
@@ -28,6 +30,7 @@ const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
   // resetOnError: false so a failed read throws instead of silently wiping
   // the stored key.
   aOptions: AndroidOptions(resetOnError: false),
+  lOptions: LinuxOptions(),
   wOptions: WindowsOptions(),
 );
 
@@ -53,14 +56,48 @@ Future<List<int>> getConversationKey() async {
   final cached = _cachedKey;
   if (cached != null) return cached;
 
-  final stored = await _secureStorage.read(key: kKeyStorageName);
-  if (stored != null) {
-    final key = base64.decode(stored);
-    if (key.length != _keyLength) {
-      throw ConversationKeyException(
-          'Stored conversation key has ${key.length} bytes, expected $_keyLength.');
+  try {
+    final key = await _resolveConversationKey();
+    await writeLinuxKeyStatus(_layerName(), _keySource);
+    return key;
+  } catch (_) {
+    await writeLinuxKeyStatus(_layerName(), 'failed');
+    rethrow;
+  }
+}
+
+String _keySource = 'failed';
+
+String _layerName() => activeLinuxKeyLayer?.name ?? 'none';
+
+Future<List<int>> _resolveConversationKey() async {
+
+  // Linux only: pick Layer 1 (Secret Service) or Layer 3 (key file) once.
+  final linuxLayer =
+      !kIsWeb && Platform.isLinux ? await selectLinuxKeyLayer() : null;
+  final useKeyFile = linuxLayer == LinuxKeyLayer.keyFile;
+
+  // Layer 3 reads the file; every other path reads secure storage. A read
+  // error is rethrown and never leads to a generated key.
+  final List<int>? storedKey;
+  if (useKeyFile) {
+    storedKey = await readLinuxKeyFile();
+  } else {
+    final stored = await _secureStorage.read(key: kKeyStorageName);
+    if (stored == null) {
+      storedKey = null;
+    } else {
+      final key = base64.decode(stored);
+      if (key.length != _keyLength) {
+        throw ConversationKeyException(
+            'Stored conversation key has ${key.length} bytes, expected $_keyLength.');
+      }
+      storedKey = key;
     }
-    return _cachedKey = key;
+  }
+  if (storedKey != null) {
+    _keySource = 'read';
+    return _cachedKey = storedKey;
   }
 
   // Before migration, existing records use the legacy key and are expected.
@@ -72,14 +109,19 @@ Future<List<int>> getConversationKey() async {
 
   final random = Random.secure();
   final newKey = List<int>.generate(_keyLength, (_) => random.nextInt(256));
-  final encoded = base64.encode(newKey);
-  await _secureStorage.write(key: kKeyStorageName, value: encoded);
+  if (useKeyFile) {
+    await createLinuxKeyFile(newKey);
+  } else {
+    final encoded = base64.encode(newKey);
+    await _secureStorage.write(key: kKeyStorageName, value: encoded);
 
-  final readBack = await _secureStorage.read(key: kKeyStorageName);
-  if (readBack != encoded) {
-    throw const ConversationKeyException(
-        'Conversation key could not be verified after writing it.');
+    final readBack = await _secureStorage.read(key: kKeyStorageName);
+    if (readBack != encoded) {
+      throw const ConversationKeyException(
+          'Conversation key could not be verified after writing it.');
+    }
   }
   debugPrint('🔐 Generated new per-install conversation key');
+  _keySource = 'generated';
   return _cachedKey = newKey;
 }

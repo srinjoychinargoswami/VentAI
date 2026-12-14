@@ -17,6 +17,8 @@ import 'breathing_exercise_screen.dart';
 import 'unsupported_device_screen.dart';
 import '../utils/device_memory.dart';
 import '../utils/platform_utils.dart';
+import '../services/linux_key_layer.dart';
+import '../services/hive_database.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -50,6 +52,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // Load conversations when screen opens
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ConversationProvider>().refresh();
+      _maybeShowKeyfileNotice();
     });
 
     // Auto-scroll on message changes (React-style useEffect)
@@ -58,6 +61,39 @@ class _ChatScreenState extends State<ChatScreen> {
       _conversationProvider = context.read<ConversationProvider>()
         ..addListener(_onMessagesChanged);
     });
+  }
+
+  /// Linux key-file layer only: tell the user once that protection is weaker.
+  Future<void> _maybeShowKeyfileNotice() async {
+    if (activeLinuxKeyLayer != LinuxKeyLayer.keyFile) return;
+    if (HiveDatabase.preferenceBox.get(kLinuxKeyfileNoticeShownPref) == true) {
+      return;
+    }
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Weaker key protection',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
+        content: const Text(
+          'No system keyring was found, so the key that protects your chats '
+          'is stored in a file in the app folder, readable only by your user '
+          'account. This is weaker than keyring storage: anyone with access '
+          'to your account files can read your chats.',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    await HiveDatabase.preferenceBox.put(kLinuxKeyfileNoticeShownPref, true);
   }
 
   /// Called whenever messages change (auto-scroll trigger)
