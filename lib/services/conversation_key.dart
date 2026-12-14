@@ -60,8 +60,8 @@ Future<List<int>> getConversationKey() async {
     final key = await _resolveConversationKey();
     await writeLinuxKeyStatus(_layerName(), _keySource);
     return key;
-  } catch (_) {
-    await writeLinuxKeyStatus(_layerName(), 'failed');
+  } catch (e) {
+    await writeLinuxKeyStatus(_layerName(), 'failed', error: e);
     rethrow;
   }
 }

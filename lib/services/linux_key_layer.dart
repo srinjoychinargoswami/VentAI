@@ -190,7 +190,8 @@ const kLinuxKeyStatusFilename = 'linux_key_status.txt';
 /// Records which layer was used and where the key came from, for release
 /// builds where debugPrint is stripped. [keySource] is "read", "generated" or
 /// "failed". Linux only; never writes key material; never throws.
-Future<void> writeLinuxKeyStatus(String layer, String keySource) async {
+Future<void> writeLinuxKeyStatus(String layer, String keySource,
+    {Object? error}) async {
   if (kIsWeb || !Platform.isLinux) return;
   debugPrint('[LINUX-KEY] layer=$layer key_source=$keySource');
   try {
@@ -200,9 +201,15 @@ Future<void> writeLinuxKeyStatus(String layer, String keySource) async {
       'layer=$layer\n'
       'key_source=$keySource\n'
       'time=${DateTime.now().toUtc().toIso8601String()}\n'
-      'app_version=$version\n',
+      'app_version=$version\n'
+      '${error == null ? '' : 'error=${error.runtimeType}: ${_oneLine(error)}\n'}',
     );
   } catch (e) {
     debugPrint('⚠️ Could not write Linux key status: $e');
   }
+}
+
+String _oneLine(Object error) {
+  final text = error.toString().replaceAll(RegExp(r'\s+'), ' ');
+  return text.length > 300 ? text.substring(0, 300) : text;
 }
