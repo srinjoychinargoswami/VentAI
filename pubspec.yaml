@@ -1,7 +1,7 @@
 name: vent_ai
 description: "A Privacy-First Offline Emotional Support Companion"
 publish_to: 'none'
-version: 1.2.1+15
+version: 1.2.1+16
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -24,9 +24,9 @@ dependencies:
   url_launcher: ^6.1.0
 
   # AI & ML Dependencies — ANDROID & DESKTOP
-  # Modular engines ONLY (no base flutter_gemma = no large_file_handler v1 embedding!)
-  flutter_gemma: ^1.5.9
-  flutter_gemma_litertlm: ^1.4.2
+  # flutter_edge_ai (formerly flutter_gemma) + the LiteRT-LM engine only
+  flutter_edge_ai: ^2.9.3
+  flutter_edge_ai_litertlm: ^1.24.1
   # Direct dep so we can configure iOS backup exclusion for flutter_gemma's downloads
   background_downloader: ^9.5.6
 

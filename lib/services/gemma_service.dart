@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_gemma/flutter_gemma.dart';
+import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import '../utils/backup_exclusion.dart';
 import '../utils/device_memory.dart';
 import '../utils/secure_logger.dart';
@@ -37,8 +37,8 @@ class GemmaService {
   /// Cheap check that the model files are installed. Does NOT load the model.
   Future<bool> isInstalled() async {
     try {
-      if (FlutterGemma.hasActiveModel()) return true;
-      return await FlutterGemma.isModelInstalled(kGemmaModelFilename);
+      if (FlutterEdgeAi.hasActiveModel()) return true;
+      return await FlutterEdgeAi.isModelInstalled(kGemmaModelFilename);
     } catch (e) {
       debugPrint('⚠️ [GEMMA-INIT] isInstalled check failed: $e');
       return false;
@@ -53,7 +53,7 @@ class GemmaService {
       debugPrint('📱 [GEMMA-INIT] Loading Gemma model (maxTokens=2048)...');
       SecureLogger.debug('📱 Loading Gemma model...');
 
-      _model = await FlutterGemma.getActiveModel(maxTokens: 2048);
+      _model = await FlutterEdgeAi.getActiveModel(maxTokens: 2048);
 
       if (_model == null) {
         debugPrint('❌ [GEMMA-INIT] Model is null after getActiveModel()');

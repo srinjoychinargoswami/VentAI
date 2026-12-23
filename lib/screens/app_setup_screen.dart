@@ -17,10 +17,13 @@ class AppSetupScreen extends StatefulWidget {
   _AppSetupScreenState createState() => _AppSetupScreenState();
 }
 
+/// What the setup screen is doing right now, derived from [SetupStage] and the
+/// download stats. Drives which single block (and label) is shown.
+enum _SetupPhase { connecting, downloading, loading, ready, other }
+
 class _AppSetupScreenState extends State<AppSetupScreen>
     with SingleTickerProviderStateMixin {
   String _statusMessage = '';
-  String _detailMessage = '';
   bool _isComplete = false;
   bool _hasError = false;
   String? _errorDetails;
@@ -48,7 +51,6 @@ class _AppSetupScreenState extends State<AppSetupScreen>
   void initState() {
     super.initState();
     _statusMessage = widget.message;
-    _detailMessage = 'Initializing...';
 
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 1000),
@@ -215,6 +217,62 @@ class _AppSetupScreenState extends State<AppSetupScreen>
 
   double get _progressPercentage => (_currentStage + 1) / _setupStages.length;
 
+  /// "Keep the app open" notice, shared by the downloading and loading blocks.
+  Widget _keepOpenWarning() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.warning_amber_rounded,
+          size: 20,
+          color: AppColors.warning,
+        ),
+        const SizedBox(width: 10),
+        const Flexible(
+          child: Text(
+            'Keep the app open during download.\nDo not close or minimize.',
+            style: TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w500,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _secondaryMessage(SetupStateProvider s, _SetupPhase phase) {
+    if (phase == _SetupPhase.ready) return 'Ready. Start your first conversation.';
+    if (s.currentStage == SetupStage.error) return '';
+    return s.setupMessage;
+  }
+
+  /// connecting: download requested, no bytes yet. downloading: bytes arriving.
+  /// loading: download finished, model loading/testing (the provider keeps the
+  /// downloadingModels stage with stats at 100% while the model loads).
+  _SetupPhase _phaseOf(SetupStateProvider s) {
+    if (s.isSetupComplete || s.currentStage == SetupStage.complete) {
+      return _SetupPhase.ready;
+    }
+    switch (s.currentStage) {
+      case SetupStage.configuringAI:
+      case SetupStage.testing:
+        return _SetupPhase.loading;
+      case SetupStage.downloadingModels:
+        final stats = s.downloadStats;
+        if (stats == null || (stats.percent == 0 && stats.speedMBps <= 0)) {
+          return _SetupPhase.connecting;
+        }
+        return stats.percent >= 100
+            ? _SetupPhase.loading
+            : _SetupPhase.downloading;
+      default:
+        return _SetupPhase.other;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<SetupStateProvider>(
@@ -267,6 +325,10 @@ class _AppSetupScreenState extends State<AppSetupScreen>
   Widget _buildSetupProgressScreen(
       BuildContext context, SetupStateProvider setupState) {
     final stats = setupState.downloadStats;
+    final phase = _phaseOf(setupState);
+    final showsStageBlock = phase == _SetupPhase.connecting ||
+        phase == _SetupPhase.downloading ||
+        phase == _SetupPhase.loading;
     final platformEmoji = isMobileOS() ? '📱' : '🖥️';
     final platformName = isMobileOS() ? 'Mobile' : 'Desktop';
 
@@ -328,17 +390,17 @@ class _AppSetupScreenState extends State<AppSetupScreen>
 
                   const SizedBox(height: 32),
 
-                  // Download progress bar - simple and clean
-                  if (stats != null &&
-                      stats.percent < 100 &&
-                      !setupState.isSetupComplete &&
-                      setupState.currentStage != SetupStage.error) ...[
+                  // One progress block per stage, labelled from the current stage.
+                  if (phase == _SetupPhase.connecting ||
+                      phase == _SetupPhase.downloading) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Column(
                         children: [
                           Text(
-                            'Downloading Gemma 4 E2B... ${stats.percent}%',
+                            phase == _SetupPhase.connecting
+                                ? 'Connecting to Hugging Face…'
+                                : 'Downloading the AI engine: ${stats!.percent}%',
                             style: const TextStyle(
                               fontSize: 14,
                               color: AppColors.textSecondary,
@@ -347,7 +409,9 @@ class _AppSetupScreenState extends State<AppSetupScreen>
                           ),
                           const SizedBox(height: 12),
                           LinearProgressIndicator(
-                            value: stats.percent / 100.0,
+                            value: phase == _SetupPhase.connecting
+                                ? null
+                                : stats!.percent / 100.0,
                             minHeight: 6,
                             backgroundColor: AppColors.surface,
                             valueColor: const AlwaysStoppedAnimation<Color>(
@@ -356,54 +420,64 @@ class _AppSetupScreenState extends State<AppSetupScreen>
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Speed: ${stats.speedMBps.toStringAsFixed(1)} MB/s',
+                            'Speed: ${(stats?.speedMBps ?? 0).toStringAsFixed(1)} MB/s',
                             style: const TextStyle(
                                 fontSize: 13, color: AppColors.textSecondary),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            stats.stalled
+                            (stats?.stalled ?? false)
                                 ? 'Download seems slow. Check your connection; it will continue when it improves.'
-                                : 'Time remaining: ${stats.remainingText}',
+                                : 'Time remaining: ${stats?.remainingText ?? 'calculating...'}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
-                              color: stats.stalled
+                              color: (stats?.stalled ?? false)
                                   ? AppColors.warning
                                   : AppColors.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.warning.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: AppColors.warning.withOpacity(0.3)),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.warning_amber_rounded,
-                                  size: 20,
-                                  color: AppColors.warning,
-                                ),
-                                const SizedBox(width: 12),
-                                const Expanded(
-                                  child: Text(
-                                    'Keep the app open during download.\nDo not close or minimize.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 12),
+                          const Text(
+                            'The first download is about 2.6 GB and can take several minutes on a slower connection.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                              height: 1.4,
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          _keepOpenWarning(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                  ],
+
+                  if (phase == _SetupPhase.loading) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Loading the AI engine…',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(
+                            minHeight: 6,
+                            backgroundColor: AppColors.surface,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _keepOpenWarning(),
                         ],
                       ),
                     ),
@@ -484,15 +558,17 @@ class _AppSetupScreenState extends State<AppSetupScreen>
 
                   const SizedBox(height: 12),
 
-                  // Detail message (Secondary message)
+                  // Secondary message: the stage blocks above carry their own
+                  // labels, so this only shows for the other stages.
+                  if (!showsStageBlock && _secondaryMessage(setupState, phase).isNotEmpty)
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
                     transitionBuilder: (child, animation) {
                       return FadeTransition(opacity: animation, child: child);
                     },
                     child: Text(
-                      _detailMessage,
-                      key: ValueKey(_detailMessage),
+                      _secondaryMessage(setupState, phase),
+                      key: ValueKey(_secondaryMessage(setupState, phase)),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
@@ -591,8 +667,8 @@ class _AppSetupScreenState extends State<AppSetupScreen>
 
                   const SizedBox(height: 24),
 
-                  // Platform indicator
-                  if (!_isComplete && !_hasError) ...[
+                  // Platform indicator (hidden while downloading/loading)
+                  if (!_isComplete && !_hasError && !showsStageBlock) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 18, vertical: 10),
@@ -685,32 +761,6 @@ class _AppSetupScreenState extends State<AppSetupScreen>
                       ),
                     ),
                   ],
-
-                  // Setup provider state
-                  Consumer<SetupStateProvider>(
-                    builder: (context, setupProvider, child) {
-                      return Container(
-                        margin: const EdgeInsets.only(top: 16),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: setupProvider.statusColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: setupProvider.statusColor.withOpacity(0.3),
-                          ),
-                        ),
-                        child: Text(
-                          setupProvider.statusText,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: setupProvider.statusColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
                 ],
               ),
             ),

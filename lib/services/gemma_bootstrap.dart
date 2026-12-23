@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_gemma/flutter_gemma.dart';
+import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 import '../utils/backup_exclusion.dart';
 import 'gemma_service.dart';
 
@@ -112,7 +112,7 @@ Future<bool> bootstrapGemma({
       }
 
       debugPrint('📥 [DOWNLOAD STEP 1] Creating installModel builder...');
-      final builder = FlutterGemma.installModel(
+      final builder = FlutterEdgeAi.installModel(
         modelType: ModelType.gemma4,
         fileType: ModelFileType.litertlm,
       );
@@ -242,7 +242,7 @@ class _ProgressTracker {
 /// NOTE: Do NOT close model - it needs to stay alive for entire app
 Future<bool> isGemmaModelReady() async {
   try {
-    final model = await FlutterGemma.getActiveModel();
+    final model = await FlutterEdgeAi.getActiveModel();
     debugPrint('✅ Model is ready (NOT closing - stays alive)');
     return true;
   } catch (e) {
